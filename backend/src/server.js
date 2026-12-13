@@ -1,24 +1,24 @@
+
 import express from "express"
-import path from "path"
-import { ENV, PORT } from "./config/env.js"
+import { ENV } from "./config/env.js"
 
+const app = express()
 
-const app = express({})
-
-const _dirname = path.resolve()
+app.use(express.json())
 
 app.get("/api/health", (req, res) => {
-    res.status(200).json({ message: "success!" })
+    res.status(200).json({
+        message: "success!",
+    })
 })
 
-// make our app ready for deployment
+// Local development
+if (ENV.NODE_ENV !== "production") {
+    const PORT = ENV.PORT || 3000
 
-if (ENV.NODE_ENV === "production") {
-    app.use(express.static(path.join(_dirname, "admin/dist")))
-
-    app.get("/{*any}", (req, res) => {
-        res.sendFile(path.join(_dirname, "../admin", "dist", "index.html"))
+    app.listen(PORT, () => {
+        console.log(`Server is running on port ${PORT}`)
     })
 }
 
-app.listen(ENV.PORT, () => console.log("server is running 3000!"))
+export default app
