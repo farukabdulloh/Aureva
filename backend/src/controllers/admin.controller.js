@@ -64,11 +64,33 @@ export async function updateProducts(req, res) {
         if (!product) {
             return res.status(404).json({ message: "Product not found!" })
         }
-
         if (name) product.name = name
         if (description) product.description = description
-        if (price !== undefined) product.price = parseFloat(price)
-        if (stock !== undefined) product.stock = parseInt(stock)
+
+        if (price !== undefined && price !== null && price !== "") {
+            const parsedPrice = Number(price)
+
+            if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+                return res.status(400).json({
+                    message: "Invalid price",
+                })
+            }
+
+            product.price = parsedPrice
+        }
+
+        if (stock !== undefined && stock !== null && stock !== "") {
+            const parsedStock = Number(stock)
+
+            if (!Number.isInteger(parsedStock) || parsedStock < 0) {
+                return res.status(400).json({
+                    message: "Invalid stock",
+                })
+            }
+
+            product.stock = parsedStock
+        }
+
         if (category) product.category = category
 
         // handle image update
