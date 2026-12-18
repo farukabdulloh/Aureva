@@ -1,3 +1,5 @@
+import { User } from "../models/user.model"
+
 export async function addAddress(req, res) {
     try {
         const { label, fullName, streetAddress, city, state, zipCode, phoneNumber, isDefault } = req.body
@@ -158,9 +160,11 @@ export async function removeFromWishlist(req, res) {
 
 export async function getWishlist(req, res) {
     try {
+        const user = await User.findById(req.user._id).populate("wishlist")
         res.status(200).json({ wishlist: req.user.wishlist })
     } catch (error) {
         console.error("Error in getWhislist controller:", error)
         res.status(500).json({ error: "Internal server error" })
     }
 }
+
