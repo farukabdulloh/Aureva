@@ -11,9 +11,9 @@ router.delete("/addresses/:addressId", protectRoute, deleteAddress)
 
 // whislist routes
 
-router.post("/whislist", addToWishlist)
-router.delete("/whislist/:productId", removeFromWishlist)
-router.get("/whislist", getWishlist)
+router.post("/whislist", protectRoute, addToWishlist)
+router.delete("/whislist/:productId", protectRoute, removeFromWishlist)
+router.get("/whislist", protectRoute, getWishlist)
 
 
 export default router
