@@ -6,6 +6,8 @@ import { clerkMiddleware } from "@clerk/express"
 import { serve } from "inngest/express"
 import { functions, inngest } from "./config/inngest.js"
 import adminRouter from "./routes/admin.route.js"
+import usersRouter from "./routes/user.route.js"
+import ordersRouter from "./routes/order.route.js"
 
 const app = express()
 
@@ -15,6 +17,8 @@ app.use(clerkMiddleware())
 app.use("/api/inngest", serve({ client: inngest, functions }))
 
 app.use("/api/admin", adminRouter)
+app.use("/api/users", usersRouter)
+app.use("/api/orders", ordersRouter)
 
 app.get("/api/health", (req, res) => {
     res.status(200).json({
