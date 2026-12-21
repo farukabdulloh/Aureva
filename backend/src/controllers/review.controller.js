@@ -1,99 +1,183 @@
+
+import mongoose from "mongoose"
 import { Order } from "../models/order.model.js"
 import { Review } from "../models/review.model.js"
 import { Product } from "../models/product.model.js"
 
+// Recalculate product rating
+async function updateProductRating(productId, session) {
+    const result = await Review.aggregate([
+        {
+            $match: {
+                productId: new mongoose.Types.ObjectId(productId),
+            },
+        },
+        {
+            $group: {
+                _id: null,
+                averageRating: { $avg: "$rating" },
+                totalReviews: { $sum: 1 },
+            },
+        },
+    ]).session(session)
+
+    const product = await Product.findById(productId).session(session)
+
+    if (!product) {
+        throw new Error("Product not found")
+    }
+
+    product.averageRating = result[0]?.averageRating || 0
+    product.totalReviews = result[0]?.totalReviews || 0
+
+    await product.save({ session })
+}
+
 export async function createReview(req, res) {
+    const session = await mongoose.startSession()
+
     try {
         const { productId, orderId, rating } = req.body
+        const user = req.user
+        const parsedRating = Number(rating)
 
-        if (!rating || rating < 1 || rating > 5) {
-            return res.status(400).json({ error: "Rating must be between 1 and 5" })
+        if (!Number.isInteger(parsedRating) || parsedRating < 1 || parsedRating > 5) {
+            return res.status(400).json({
+                error: "Rating must be between 1 and 5",
+            })
         }
 
-        const user = req.user
+        if (!mongoose.isValidObjectId(productId) || !mongoose.isValidObjectId(orderId)) {
+            return res.status(400).json({
+                error: "Invalid product or order ID",
+            })
+        }
 
-        // verify order exists and is delivered 
         const order = await Order.findById(orderId)
+
         if (!order) {
             return res.status(404).json({ error: "Order not found" })
         }
 
         if (order.clerkId !== user.clerkId) {
-            return res.status(403).json({ error: "Not authorize to review this order" })
+            return res.status(403).json({
+                error: "Not authorized to review this order",
+            })
         }
 
         if (order.status !== "delivered") {
-            return res.status(400).json({ error: "Can only review delivered orders" })
+            return res.status(400).json({
+                error: "Can only review delivered orders",
+            })
         }
 
-        // verify product is in the order
         const productInOrder = order.orderItems.find(
-            (item) => item.product.toString() === productId.toString()
+            (item) => item.product.toString() === productId
         )
 
         if (!productInOrder) {
-            return res.status(400).json({ error: "Product not found in this order" })
+            return res.status(400).json({
+                error: "Product not found in this order",
+            })
         }
 
-        // check if review already exists
-        const existingReview = await Review.findOne({ error: "You have already  reviewed this product" })
-        if (existingReview) {
-            return res.status(400).json({ error: "you have already reviewed this product" })
-        }
+        let review
 
-        const review = await Review.create({
-            productId,
-            userId: user._id,
-            orderId,
-            rating
+        await session.withTransaction(async () => {
+            const existingReview = await Review.findOne({
+                productId,
+                userId: user._id,
+            }).session(session)
+
+            if (existingReview) {
+                const error = new Error("You have already reviewed this product")
+                error.statusCode = 409
+                throw error
+            }
+
+            const createdReviews = await Review.create(
+                [{
+                    productId,
+                    userId: user._id,
+                    orderId,
+                    rating: parsedRating,
+                }],
+                { session }
+            )
+
+            review = createdReviews[0]
+
+            await updateProductRating(productId, session)
         })
 
-        // update the product rating
-        const product = await Product.findById(productId)
-        const reviews = await Review.find({ productId })
-        const totalString = reviews.reduce((sum, rev) => sum + rev.rating, 0)
-        product.averageRating = totalString / reviews.length
-        product.totalReviews = reviews.length;
-
-        await product.save()
-
-        return res.status(201).json({ message: "Review submitted succesfully", review })
+        return res.status(201).json({
+            message: "Review submitted successfully",
+            review,
+        })
 
     } catch (error) {
         console.error("Error in createReview controller:", error)
-        res.status(500).json({ message: "Internal server error" })
+
+        if (error.code === 11000) {
+            return res.status(409).json({
+                error: "You have already reviewed this product",
+            })
+        }
+
+        return res.status(error.statusCode || 500).json({
+            error: error.statusCode ? error.message : "Internal server error",
+        })
+    } finally {
+        await session.endSession()
     }
 }
 
 export async function deleteReview(req, res) {
+    const session = await mongoose.startSession()
+
     try {
         const { reviewId } = req.params
-
         const user = req.user
 
-        const review = await Review.findById(reviewId)
-        if (!review) {
-            return res.status(404).json({ message: "Review not found" })
+        if (!mongoose.isValidObjectId(reviewId)) {
+            return res.status(400).json({
+                message: "Invalid review ID",
+            })
         }
 
-        if (!review) {
-            return res.status(403).json({ message: "Not authorized to delete this review" })
-        }
+        await session.withTransaction(async () => {
+            const review = await Review.findById(reviewId).session(session)
 
-        const productId = review.productId
-        await Reiew.findByIdAndDelete(reviewId)
+            if (!review) {
+                const error = new Error("Review not found")
+                error.statusCode = 404
+                throw error
+            }
 
-        const reviews = await Review.find({ productId })
-        const totalRating = reviews.reduce((sum, rev) => sum + rev.rating, 0)
-        await Product.findByIdAndUpdate(productId, {
-            averageRating: reviews.length > 0 ? totalRating / reviews.length : 0,
-            totalReviews: reviews.length,
+            if (review.userId.toString() !== user._id.toString()) {
+                const error = new Error("Not authorized to delete this review")
+                error.statusCode = 403
+                throw error
+            }
+
+            const productId = review.productId
+
+            await Review.deleteOne({ _id: reviewId }, { session })
+
+            await updateProductRating(productId, session)
         })
 
-        res.status(200).json({ message: "Review deleted successfully" })
+        return res.status(200).json({
+            message: "Review deleted successfully",
+        })
 
     } catch (error) {
         console.error("Error in deleteReview controller:", error)
-        res.status(500).json({ message: "Internal server error" })
+
+        return res.status(error.statusCode || 500).json({
+            message: error.statusCode ? error.message : "Internal server error",
+        })
+    } finally {
+        await session.endSession()
     }
-} 
+}
