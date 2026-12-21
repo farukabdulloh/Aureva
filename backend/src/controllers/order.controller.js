@@ -2,24 +2,32 @@ import { Product } from "../models/product.model.js"
 import { Order } from "../models/order.model.js"
 import { Review } from "../models/review.model.js"
 
+
 export async function createOrder(req, res) {
     try {
         const user = req.user
         const { orderItems, shippingAddress, paymentResult, totalPrice } = req.body
 
-        if (!orderItems || orderItems.length === 0) {
-            res.status(400).json({ message: "Internal server error" })
+        if (!Array.isArray(orderItems) || orderItems.length === 0) {
+            return res.status(400).json({
+                message: "Order items cannot be empty"
+            })
         }
 
         // validate product and stock
+        for (const item of orderItems) {
+            const product = await Product.findById(item.product._id)
 
-        for (const items of orderItems) {
-            const product = await Product.findById(item.product._id);
             if (!product) {
-                return res.status(404).json({ error: `Product ${item.name} not found` })
+                return res.status(404).json({
+                    error: `Product ${item.name} not found`
+                })
             }
+
             if (product.stock < item.quantity) {
-                return res.status(400).json({ error: `Insufficient stock for ${product.name}` })
+                return res.status(400).json({
+                    error: `Insufficient stock for ${product.name}`
+                })
             }
         }
 
@@ -34,16 +42,23 @@ export async function createOrder(req, res) {
 
         for (const item of orderItems) {
             await Product.findByIdAndUpdate(item.product._id, {
-                $inc: { stock: - item.quantity }
+                $inc: { stock: -item.quantity }
             })
         }
 
-        res.status(201).json({ message: "Order created successfully", order })
+        return res.status(201).json({
+            message: "Order created successfully",
+            order
+        })
+
     } catch (error) {
-        console.error("Error fetching products:")
-        res.status(500).json({ error: "Internal server error" })
+        console.error("Error in createOrder:", error)
+        return res.status(500).json({
+            error: "Internal server error"
+        })
     }
 }
+
 
 export async function getUsersOrder(req, res) {
     try {
