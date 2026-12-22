@@ -21,7 +21,7 @@ const cartSchema = new mongoose.Schema({
         required: true,
     },
     clerkId: {
-        type: string,
+        type: String,
         required: true,
         unique: true,
     },

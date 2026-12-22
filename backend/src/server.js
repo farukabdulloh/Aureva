@@ -2,6 +2,7 @@ import express from "express"
 import { ENV } from "./config/env.js"
 import { connectDB } from "./config/db.js"
 import { clerkMiddleware } from "@clerk/express"
+import cors from "cors"
 
 import { serve } from "inngest/express"
 import { functions, inngest } from "./config/inngest.js"
@@ -10,11 +11,13 @@ import usersRouter from "./routes/user.route.js"
 import orderRouter from "./routes/order.route.js"
 import reviewRouter from "./routes/review.route.js"
 import productsRouter from "./routes/products.route.js"
+import cartRouter from "./routes/cart.route.js"
 
 const app = express()
 
 app.use(express.json())
 app.use(clerkMiddleware())
+app.use(cors({ origini: ENV.CLIENT_URL, credentials: true }))
 
 app.use("/api/inngest", serve({ client: inngest, functions }))
 
@@ -23,6 +26,7 @@ app.use("/api/users", usersRouter)
 app.use("/api/order", orderRouter)
 app.use("/api/review", reviewRouter)
 app.use("/api/products", productsRouter)
+app.use("/api/cart", cartRouter)
 
 
 
