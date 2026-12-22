@@ -6,3 +6,5 @@ const router = Router()
 
 router.post("/", protectRoute, createReview)
 router.delete("/:reviewid", protectRoute, deleteReview)
+
+export default router
