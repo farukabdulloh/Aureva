@@ -48,12 +48,20 @@ export async function createReview(req, res) {
             rating
         })
 
-        // update the product rating
-        const product = await Product.findById(productId)
         const reviews = await Review.find({ productId })
-        const totalString = reviews.reduce((sum, rev) => sum + rev.rating, 0)
-        product.averageRating = totalString / reviews.length
-        product.totalReviews = reviews.length;
+        const totalRating = reviews.reduce((sum, rev) => sum + rev.rating, 0)
+        const updateProduct = await Product.findByIdAndUpdate(
+            productId, {
+            averageRating: totalRating / review.length,
+            totalReviews: reviews.length
+        },
+            { new: true, runValidators: true }
+        )
+
+        if (!updateProduct) {
+            await Review.findByIdAndDelete(review._id)
+            return res.status(404).json({ error: "Product not found" })
+        }
 
         await product.save()
 
