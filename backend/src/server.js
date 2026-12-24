@@ -12,6 +12,7 @@ import orderRouter from "./routes/order.route.js"
 import reviewRouter from "./routes/review.route.js"
 import productsRouter from "./routes/products.route.js"
 import cartRouter from "./routes/cart.route.js"
+import paymentRouter from "./routes/payment.route.js"
 
 const app = express()
 
@@ -27,6 +28,7 @@ app.use("/api/order", orderRouter)
 app.use("/api/review", reviewRouter)
 app.use("/api/products", productsRouter)
 app.use("/api/cart", cartRouter)
+app.use("/api/payment", paymentRouter)
 
 
 
